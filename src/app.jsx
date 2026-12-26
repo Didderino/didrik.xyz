@@ -21,6 +21,7 @@ const CATEGORIES = [
     items: [
       { id: "about-me", title: "About Didrik", subtitle: "23 · bergen / berlin", body: "about" },
       { id: "now", title: "Now", subtitle: "Summer 2026", body: "now" },
+      { id: "contact", title: "Contact", subtitle: "Send me an email", mailto: true, icon: "mail" },
     ],
   },
   {
@@ -31,8 +32,10 @@ const CATEGORIES = [
       // `badge` overrides the category icon in the menu list — each work item
       // shows its own favicon under a small glassy frame instead of the iMac glyph.
       { id: "w-stue",      title: "stue",                subtitle: "A shared home for your flat",         body: "work-stue",     badge: "/img/work-stue/favicon.png" },
-      { id: "w-bullneck",  title: "Bullneck Ballerina",  subtitle: "Website · Berlin post-punk",        body: "work-bullneck", badge: "/img/work-bullneck/favicon.png" },
       { id: "w-t3shop",    title: "t3shop",              subtitle: "Website · Shopify Liquid",          body: "work-t3shop",   badge: "/img/work-t3shop/favicon.png" },
+      { id: "w-claudia",   title: "Claudia Galbraith",   subtitle: "Website · Films & photographs",     body: "work-claudia",  badge: "/img/work-claudia/favicon.png" },
+      { id: "w-amalie",    title: "Amalie Østensjø-Kristensen", subtitle: "Website · Director portfolio", body: "work-amalie",   badge: "/img/work-amalie/favicon.png" },
+      { id: "w-bullneck",  title: "Bullneck Ballerina",  subtitle: "Website · Berlin post-punk",        body: "work-bullneck", badge: "/img/work-bullneck/favicon.png" },
     ],
   },
   {
@@ -117,6 +120,13 @@ function Icon({ name, size = 64 }) {
   const fill = "rgba(255,255,255,0.10)";
   const common = { width: size, height: size, viewBox: "0 0 64 64", fill: "none", stroke, strokeWidth: 1.4, strokeLinecap: "round", strokeLinejoin: "round" };
   switch (name) {
+    case "mail":
+      return (
+        <svg {...common}>
+          <rect x="10" y="17" width="44" height="30" rx="3" fill={fill} />
+          <path d="M11 20l21 16 21-16" />
+        </svg>
+      );
     case "user":
       return (
         <svg {...common}>
@@ -518,7 +528,7 @@ function XMB({ catIdx, itemIdx, onSelectCat, onSelectItem, onOpen, nowPlaying })
                             <img src={item.badge} alt="" loading="lazy" />
                           </span>
                         ) : (
-                          <ItemIcon category={cat.id} size={36} />
+                          item.icon ? <Icon name={item.icon} size={36} /> : <ItemIcon category={cat.id} size={36} />
                         )}
                       </div>
                       <div className="xmb-item-text">
@@ -1069,6 +1079,32 @@ function ContentBody({ kind, item }) {
         </article>
       );
 
+    case "work-amalie":
+      return (
+        <article>
+          <WorkShotHero src="/img/work-amalie/01.jpg" alt="Amalie Østensjø-Kristensen, home screen" />
+          <p className="lead">Portfolio for a writer and director.</p>
+          <p>One screen, no scrolling. Amalie edits the text, films and pictures herself.</p>
+          <dl className="contact-list">
+            <dt>Role</dt><dd>Design + development</dd>
+            <dt>Stack</dt><dd>Next.js · Sanity</dd>
+            <dt>Live</dt><dd><a href="https://amalie-ostensjo-kristensen.vercel.app" target="_blank" rel="noreferrer">amalie-ostensjo-kristensen.vercel.app ↗</a></dd>
+          </dl>
+        </article>
+      );
+    case "work-claudia":
+      return (
+        <article>
+          <WorkShotHero src="/img/work-claudia/01.jpg" alt="Claudia Galbraith, projects page" />
+          <p className="lead">Films and photographs, placed by hand.</p>
+          <p>A portfolio Claudia updates herself. Changes show up on the live site within a second.</p>
+          <dl className="contact-list">
+            <dt>Role</dt><dd>Design + development</dd>
+            <dt>Stack</dt><dd>HTML · Sanity</dd>
+            <dt>Live</dt><dd><a href="https://claudia-portfolio-ten.vercel.app" target="_blank" rel="noreferrer">claudia-portfolio-ten.vercel.app ↗</a></dd>
+          </dl>
+        </article>
+      );
     default:
       return <article><p>Coming soon.</p></article>;
   }
@@ -1322,6 +1358,13 @@ function App() {
     const target = itm || currentItem;
     if (target?.id === "now-playing" && nowPlaying?.status === "ok" && nowPlaying.url) {
       window.open(nowPlaying.url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    if (target?.mailto) {
+      // Contact: no panel, straight to the visitor's mail app. The address is
+      // put together here so it is not sitting in the markup for scrapers.
+      const addr = ["didrik2003", "live.no"].join("@");
+      window.location.href = `mailto:${addr}?subject=${encodeURIComponent("Hi from didrik.xyz")}`;
       return;
     }
     if (target?.href) {

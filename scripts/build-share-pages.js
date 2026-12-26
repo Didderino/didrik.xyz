@@ -19,8 +19,10 @@ const ORIGIN = "https://didrik.xyz";
 const SHARE_ITEMS = [
   // Work
   { slug: "stue",       kind: "Projects", title: "stue",                subtitle: "A shared home for your flat · stue.space",  badge: "/img/work-stue/favicon.png",      itemId: "w-stue" },
-  { slug: "bullneck",   kind: "Projects", title: "Bullneck Ballerina",  subtitle: "Berlin post-punk · website",       badge: "/img/work-bullneck/favicon.png",  itemId: "w-bullneck" },
   { slug: "t3shop",     kind: "Projects", title: "t3shop",              subtitle: "Custom Shopify Liquid theme",      badge: "/img/work-t3shop/favicon.png",    itemId: "w-t3shop" },
+  { slug: "claudia",    kind: "Projects", title: "Claudia Galbraith",   subtitle: "Films & photographs · website",    badge: "/img/work-claudia/favicon.png",   itemId: "w-claudia" },
+  { slug: "amalie",     kind: "Projects", title: "Amalie Østensjø-Kristensen", subtitle: "Director portfolio · website", badge: "/img/work-amalie/favicon.png",    itemId: "w-amalie" },
+  { slug: "bullneck",   kind: "Projects", title: "Bullneck Ballerina",  subtitle: "Berlin post-punk · website",       badge: "/img/work-bullneck/favicon.png",  itemId: "w-bullneck" },
   // Photos
   { slug: "japan",      kind: "Photos",   title: "Japan",               subtitle: "Fuji Rensha · Fuji · 2024",         badge: "/img/roll-01/thumb.jpg",          itemId: "p-japan" },
   { slug: "2023",       kind: "Photos",   title: "2023",                subtitle: "Olympus Mju II · Kodak Gold + B&W", badge: "/img/pack-01/thumb.jpg",          itemId: "p-2023" },
