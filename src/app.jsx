@@ -20,7 +20,7 @@ const CATEGORIES = [
     icon: "user",
     items: [
       { id: "about-me", title: "About Didrik", subtitle: "23 · bergen / berlin", body: "about" },
-      { id: "now", title: "Now", subtitle: "Summer 2026", body: "now" },
+      { id: "now", title: "Now", subtitle: "Winter 2026", body: "now" },
       { id: "contact", title: "Contact", subtitle: "Send me an email", mailto: true, icon: "mail" },
     ],
   },
