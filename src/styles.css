@@ -120,7 +120,7 @@ html, body, #root {
 .bg-grad {
   position: absolute;
   inset: 0;
-  /* Background hue lives in --bg-hue, registered + animated below. */
+  /* Background hue lives in --bg-hue, registered below, set by useHueDrift. */
   background: linear-gradient(160deg,
     oklch(0.16 0.10 var(--bg-hue)) 0%,
     oklch(0.22 0.13 calc(var(--bg-hue) + 6deg)) 45%,
@@ -157,79 +157,24 @@ html, body, #root {
   transition: opacity 600ms ease;
 }
 
-/* Each ribbon layer translates horizontally at its own speed. We bake an
-   extremely slow vertical glide into the same transform so there's no
-   second animation racing the first — that's what produced the stutter. */
+/* Each ribbon layer slides left at its own speed, moved by useRibbonFlow in
+   app.jsx on the shared background clock. will-change keeps every ribbon on
+   its own GPU layer, so moving it never repaints the blur. */
 .ribbon {
   transform-origin: center;
   will-change: transform;
   backface-visibility: hidden;
 }
-.ribbon-halo      { animation: ribbonFlowA 110s linear infinite; }
-.ribbon-mid-a     { animation: ribbonFlowB  92s linear infinite -18s; }
-.ribbon-mid-b     { animation: ribbonFlowA  84s linear infinite -28s; }
-.ribbon-inner-a   { animation: ribbonFlowB  72s linear infinite -10s; }
-.ribbon-inner-b   { animation: ribbonFlowA  66s linear infinite -22s; }
-.ribbon-highlight {
-  animation: ribbonFlowB 70s linear infinite -14s,
-             ribbonShimmer 14s ease-in-out infinite;
-}
+.ribbon-highlight { opacity: 0.45; will-change: transform, opacity; }
 
-/* Path is ~3.5× viewBox wide; translate by 1200 SVG-px to loop seamlessly.
-   Y movement is tiny (±4px) and slow, swept into one smooth curve so it
-   doesn't visibly tick at keyframe stops. */
-@keyframes ribbonFlowA {
-  0%   { transform: translate3d(0, 0, 0); }
-  25%  { transform: translate3d(-300px, -2px, 0); }
-  50%  { transform: translate3d(-600px, 0, 0); }
-  75%  { transform: translate3d(-900px, 2px, 0); }
-  100% { transform: translate3d(-1200px, 0, 0); }
-}
-@keyframes ribbonFlowB {
-  0%   { transform: translate3d(0, 0, 0); }
-  25%  { transform: translate3d(-300px, 2px, 0); }
-  50%  { transform: translate3d(-600px, 0, 0); }
-  75%  { transform: translate3d(-900px, -2px, 0); }
-  100% { transform: translate3d(-1200px, 0, 0); }
-}
-@keyframes ribbonShimmer {
-  0%, 100% { opacity: 0.45; }
-  50%      { opacity: 0.85; }
-}
-
-/* Particles — single very slow horizontal drift; twinkle handles fade.
-   No competing transform on the same element. */
+/* Particles: one canvas, drawn in ParticleField (app.jsx). */
 .particles {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  overflow: hidden;
   transition: opacity 600ms ease;
-}
-.particle {
-  position: absolute;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 0 5px rgba(255, 255, 255, 0.8);
-  opacity: 0;
-  animation:
-    pDrift var(--dur) linear var(--delay) infinite,
-    pTwinkle var(--tdur) ease-in-out var(--tdelay) infinite;
-  will-change: transform, opacity;
-  backface-visibility: hidden;
-}
-.particle.p-v0 { background: rgba(255, 255, 255, 0.95); }
-.particle.p-v1 { background: rgba(220, 235, 255, 0.95); box-shadow: 0 0 6px rgba(200, 220, 255, 0.9); }
-.particle.p-v2 { background: rgba(255, 250, 230, 0.95); box-shadow: 0 0 6px rgba(255, 240, 210, 0.85); }
-
-/* Smooth monotonic drift right — no zig-zag on Y. */
-@keyframes pDrift {
-  0%   { transform: translate3d(-10vw, 0, 0); }
-  100% { transform: translate3d(110vw, 0, 0); }
-}
-@keyframes pTwinkle {
-  0%, 100% { opacity: 0; }
-  50%      { opacity: var(--peak, 0.8); }
 }
 
 /* ─── chrome (status bar + brand) — fades in only after splash completes ─── */
@@ -542,18 +487,11 @@ html, body, #root {
 @property --ty     { syntax: '<angle>';  inherits: false; initial-value: 0deg; }
 @property --lift-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @property --lift-s { syntax: '<number>'; inherits: false; initial-value: 1; }
-@property --bg-hue { syntax: '<angle>';  inherits: true;  initial-value: 285deg; }
+@property --bg-hue { syntax: '<angle>';  inherits: false; initial-value: 285deg; }
 
-/* Background gradient drifts very slowly across the purple/pink range.
-   ~6 minutes per full cycle, ease-in-out so it lingers at the extremes
-   instead of feeling like a steady rotation. */
-.root { animation: bgHueDrift 360s ease-in-out infinite; }
-@keyframes bgHueDrift {
-  0%   { --bg-hue: 285deg; }   /* twilight purple — the original */
-  33%  { --bg-hue: 252deg; }   /* drifts toward indigo */
-  66%  { --bg-hue: 318deg; }   /* drifts toward magenta */
-  100% { --bg-hue: 285deg; }   /* back to twilight */
-}
+/* The background hue drifts slowly across the purple/pink range. It is set
+   on .bg-grad twice a second by useHueDrift (app.jsx), not animated in CSS:
+   animating it here restyled and repainted the whole page on every frame. */
 
 /* sticky head — eyebrow + title + sub */
 .cp-head {
@@ -1504,8 +1442,8 @@ html, body, #root {
   .xmb-item-sub   { font-size: 10px; }
 }
 
-/* mobile perf — the wave background has 6 layered SVG paths and 140 animated
-   particles; both fight with the touch scroll thread. Drop the most expensive
+/* mobile perf — the wave background has 6 layered SVG paths and a particle
+   canvas; both fight with the touch scroll thread. Drop the most expensive
    blurred ribbon layers and the particle field entirely on small screens. */
 @media (max-width: 768px) {
   .ribbon-halo,

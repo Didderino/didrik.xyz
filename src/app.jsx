@@ -251,10 +251,118 @@ const RIBBON_PATHS = [
   generateWavePath({ baseline: 639, amplitude: 91, phase:  50 }),
 ];
 
+// CSS ease-in-out, cubic-bezier(0.42, 0, 0.58, 1), solved by bisection.
+function easeInOut(x) {
+  let lo = 0, hi = 1;
+  for (let i = 0; i < 20; i++) {
+    const s = (lo + hi) / 2;
+    const bx = 3 * (1 - s) * (1 - s) * s * 0.42 + 3 * (1 - s) * s * s * 0.58 + s * s * s;
+    if (bx < x) lo = s; else hi = s;
+  }
+  const s = (lo + hi) / 2;
+  return 3 * (1 - s) * s * s + s * s * s;
+}
+
+// Background hue drift: twilight purple, toward indigo, toward magenta, back.
+// 6 minutes per cycle, easing at each stop. It used to be a CSS animation of an
+// inherited custom property on .root, which restyled the whole page and
+// repainted the gradient 60 times a second. The hue moves at most ~0.5deg per
+// second, so two updates a second on the gradient alone look the same.
+const HUE_CYCLE_MS = 360 * 1000;
+const HUE_STOPS = [[0, 285], [0.33, 252], [0.66, 318], [1, 285]];
+function hueAt(ms) {
+  const p = (ms % HUE_CYCLE_MS) / HUE_CYCLE_MS;
+  for (let i = 1; i < HUE_STOPS.length; i++) {
+    const [p0, h0] = HUE_STOPS[i - 1], [p1, h1] = HUE_STOPS[i];
+    if (p <= p1) return h0 + (h1 - h0) * easeInOut((p - p0) / (p1 - p0));
+  }
+  return HUE_STOPS[0][1];
+}
+function useHueDrift(ref) {
+  useEffect(() => {
+    const start = performance.now();
+    const tick = () => {
+      if (document.hidden || !ref.current) return;
+      ref.current.style.setProperty("--bg-hue", `${hueAt(performance.now() - start).toFixed(2)}deg`);
+    };
+    const t = setInterval(tick, 500);
+    return () => clearInterval(t);
+  }, [ref]);
+}
+
+// One clock for everything that moves in the background (ribbons, particles).
+// The browser only has to put a new frame on screen when something changed, so
+// moving it all on the same BG_FPS beat halves the frames drawn on a 60Hz
+// screen (and quarters them at 120Hz). The ribbons move well under a pixel
+// per frame at this rate. Stops while the tab is hidden.
+const BG_FPS = 30;
+const bgTicker = (() => {
+  const subs = new Set();
+  let raf = 0, last = 0;
+  const loop = (now) => {
+    raf = requestAnimationFrame(loop);
+    if (now - last < 1000 / BG_FPS - 2) return;
+    last = now;
+    subs.forEach((fn) => fn(now / 1000));
+  };
+  const sync = () => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    if (subs.size && !document.hidden) raf = requestAnimationFrame(loop);
+  };
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", sync);
+  return {
+    add(fn) {
+      subs.add(fn);
+      sync();
+      return () => { subs.delete(fn); sync(); };
+    },
+  };
+})();
+
+// Ribbon motion, one entry per <g className="ribbon"> in document order.
+// Each slides left by one wave period (so it loops seamlessly) over `dur`
+// seconds, with a tiny ±2 unit vertical glide; `dir` flips the glide, `offset`
+// staggers the layers. The highlight also shimmers between two opacities.
+const RIBBON_MOTION = [
+  { dur: 110, offset: 0,  dir: -1 },  // halo
+  { dur: 92,  offset: 18, dir: 1 },   // mid a
+  { dur: 84,  offset: 28, dir: -1 },  // mid b
+  { dur: 72,  offset: 10, dir: 1 },   // inner a
+  { dur: 66,  offset: 22, dir: -1 },  // inner b
+  { dur: 70,  offset: 14, dir: 1, shimmer: { dur: 14, from: 0.45, to: 0.85 } },  // highlight
+];
+function useRibbonFlow(ref) {
+  useEffect(() => {
+    const els = ref.current ? [...ref.current.querySelectorAll(".ribbon")] : [];
+    return bgTicker.add((t) => {
+      els.forEach((el, i) => {
+        const m = RIBBON_MOTION[i];
+        if (!m) return;
+        const p = ((t + m.offset) % m.dur) / m.dur;
+        // Triangle wave: 0, 2, 0, -2, 0 over the loop.
+        const q = p * 4;
+        const glide = q < 1 ? q : q < 3 ? 2 - q : q - 4;
+        el.style.transform =
+          `translate3d(${(-RIBBON_PERIOD * p).toFixed(2)}px, ${(2 * m.dir * glide).toFixed(2)}px, 0)`;
+        if (m.shimmer) {
+          const sp = (t % m.shimmer.dur) / m.shimmer.dur;
+          const k = easeInOut(sp < 0.5 ? sp * 2 : (1 - sp) * 2);
+          el.style.opacity = (m.shimmer.from + (m.shimmer.to - m.shimmer.from) * k).toFixed(3);
+        }
+      });
+    });
+  }, [ref]);
+}
+
 function WaveBackground({ wave, particles }) {
+  const gradRef = useRef(null);
+  const stackRef = useRef(null);
+  useHueDrift(gradRef);
+  useRibbonFlow(stackRef);
   return (
     <div className="bg-wrap" aria-hidden="true">
-      <div className="bg-grad" />
+      <div className="bg-grad" ref={gradRef} />
       <div className="bg-glow" />
       <svg className="wave" viewBox="0 0 1920 1080" preserveAspectRatio="none">
         <defs>
@@ -276,29 +384,42 @@ function WaveBackground({ wave, particles }) {
             <feGaussianBlur stdDeviation="1" />
           </filter>
         </defs>
-        <g style={{ opacity: wave }} className="ribbon-stack">
+        <g style={{ opacity: wave }} className="ribbon-stack" ref={stackRef}>
+          {/* Each ribbon is a <g> moved by useRibbonFlow, with the blurred path
+              inside it, so the blur is painted once and the layer just slides. */}
           {/* Wide, very soft halo layer */}
-          <path className="ribbon ribbon-halo" d={RIBBON_PATHS[0]}
-            stroke="url(#ribbonFade)" strokeWidth="70" fill="none"
-            opacity="0.10" filter="url(#blur-xl)" />
+          <g className="ribbon ribbon-halo">
+            <path d={RIBBON_PATHS[0]}
+              stroke="url(#ribbonFade)" strokeWidth="70" fill="none"
+              opacity="0.10" filter="url(#blur-xl)" />
+          </g>
           {/* Mid gauze */}
-          <path className="ribbon ribbon-mid-a" d={RIBBON_PATHS[1]}
-            stroke="url(#ribbonFade)" strokeWidth="34" fill="none"
-            opacity="0.18" filter="url(#blur-md)" />
-          <path className="ribbon ribbon-mid-b" d={RIBBON_PATHS[2]}
-            stroke="url(#ribbonFade)" strokeWidth="22" fill="none"
-            opacity="0.22" filter="url(#blur-md)" />
+          <g className="ribbon ribbon-mid-a">
+            <path d={RIBBON_PATHS[1]}
+              stroke="url(#ribbonFade)" strokeWidth="34" fill="none"
+              opacity="0.18" filter="url(#blur-md)" />
+          </g>
+          <g className="ribbon ribbon-mid-b">
+            <path d={RIBBON_PATHS[2]}
+              stroke="url(#ribbonFade)" strokeWidth="22" fill="none"
+              opacity="0.22" filter="url(#blur-md)" />
+          </g>
           {/* Inner sheer ribbons */}
-          <path className="ribbon ribbon-inner-a" d={RIBBON_PATHS[3]}
-            stroke="url(#ribbonFade)" strokeWidth="9" fill="none"
-            opacity="0.45" filter="url(#blur-sm)" />
-          <path className="ribbon ribbon-inner-b" d={RIBBON_PATHS[4]}
-            stroke="url(#ribbonFade)" strokeWidth="4" fill="none"
-            opacity="0.65" />
-          {/* Hairline highlight */}
-          <path className="ribbon ribbon-highlight" d={RIBBON_PATHS[1]}
-            stroke="rgba(255,255,255,0.85)" strokeWidth="1.4" fill="none"
-            opacity="0.55" />
+          <g className="ribbon ribbon-inner-a">
+            <path d={RIBBON_PATHS[3]}
+              stroke="url(#ribbonFade)" strokeWidth="9" fill="none"
+              opacity="0.45" filter="url(#blur-sm)" />
+          </g>
+          <g className="ribbon ribbon-inner-b">
+            <path d={RIBBON_PATHS[4]}
+              stroke="url(#ribbonFade)" strokeWidth="4" fill="none"
+              opacity="0.65" />
+          </g>
+          {/* Hairline highlight (useRibbonFlow also shimmers its opacity) */}
+          <g className="ribbon ribbon-highlight">
+            <path d={RIBBON_PATHS[1]}
+              stroke="rgba(255,255,255,0.85)" strokeWidth="1.4" fill="none" />
+          </g>
         </g>
       </svg>
       {particles && <ParticleField wave={wave} />}
@@ -335,24 +456,75 @@ function ParticleField({ wave }) {
     return arr;
   }, []);
 
-  return (
-    <div className="particles" style={{ opacity: wave }}>
-      {particles.map((p, i) => (
-        <span key={i} className={`particle p-v${p.variant}`} style={{
-          left: `${p.x}%`,
-          top: `${p.y}%`,
-          width: `${p.size}px`,
-          height: `${p.size}px`,
-          ["--peak"]: p.peak,
-          ["--dur"]: `${p.duration}s`,
-          ["--delay"]: `${p.delay}s`,
-          ["--tdur"]: `${p.twinkleDur}s`,
-          ["--tdelay"]: `${p.twinkleDelay}s`,
-          ["--bob"]: `${p.drift}px`,
-        }} />
-      ))}
-    </div>
-  );
+  // One canvas instead of 140 animated elements. Each dot used to be its own
+  // GPU layer, and the twinkle ran on the main thread for all of them.
+  const canvasRef = useRef(null);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext("2d");
+    const small = window.matchMedia("(max-width: 768px)"); // hidden there in CSS
+    const FILL = ["rgba(255,255,255,0.95)", "rgba(220,235,255,0.95)", "rgba(255,250,230,0.95)"];
+    const GLOW = [[5, "rgba(255,255,255,0.8)"], [6, "rgba(200,220,255,0.9)"], [6, "rgba(255,240,210,0.85)"]];
+    const PAD = 14; // room for the glow around the dot, in CSS px
+    let dpr = 1, W = 0, H = 0, sprites = new Map();
+
+    // A dot with its glow, drawn once per size and tint, then stamped.
+    const sprite = (p) => {
+      const key = `${p.variant}:${p.size.toFixed(2)}`;
+      let c = sprites.get(key);
+      if (!c) {
+        const side = Math.ceil((p.size + PAD * 2) * dpr);
+        c = document.createElement("canvas");
+        c.width = c.height = side;
+        const g = c.getContext("2d");
+        g.scale(dpr, dpr);
+        const mid = p.size / 2 + PAD;
+        g.shadowBlur = GLOW[p.variant][0] * dpr;
+        g.shadowColor = GLOW[p.variant][1];
+        g.fillStyle = FILL[p.variant];
+        g.beginPath();
+        g.arc(mid, mid, p.size / 2, 0, Math.PI * 2);
+        g.fill();
+        sprites.set(key, c);
+      }
+      return c;
+    };
+    const resize = () => {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = canvas.clientWidth; H = canvas.clientHeight;
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+      sprites = new Map();
+    };
+    const draw = (t) => {
+      if (small.matches) return;
+      if (!W) resize();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const p of particles) {
+        // Twinkle: 0, up to peak at the halfway point, back to 0.
+        const tw = ((t - p.twinkleDelay) % p.twinkleDur) / p.twinkleDur;
+        const alpha = p.peak * easeInOut(tw < 0.5 ? tw * 2 : (1 - tw) * 2);
+        if (alpha < 0.01) continue;
+        // Drift: from 10vw left of its spot to 110vw right of it, linear.
+        const prog = ((t - p.delay) % p.duration) / p.duration;
+        const x = (p.x / 100 - 0.1 + 1.2 * prog) * W;
+        const y = (p.y / 100) * H;
+        if (x < -PAD || x > W + PAD) continue;
+        const img = sprite(p);
+        ctx.globalAlpha = Math.min(1, alpha);
+        ctx.drawImage(img, Math.round((x - PAD) * dpr), Math.round((y - PAD) * dpr));
+      }
+    };
+    const off = bgTicker.add(draw);
+    window.addEventListener("resize", resize);
+    return () => {
+      off();
+      window.removeEventListener("resize", resize);
+    };
+  }, [particles]);
+
+  return <canvas ref={canvasRef} className="particles" style={{ opacity: wave }} />;
 }
 
 // ---------- CLOCK ----------
@@ -1243,7 +1415,7 @@ function TouchHint() {
 // ---------- APP ----------
 // Display constants — used to be tweakable via the Tweaks panel; now baked in
 // since the panel only ever activated inside the dev host, not the live site.
-// Background hue lives in CSS (--bg-hue, animated via @keyframes bgHueDrift).
+// Background hue lives in --bg-hue on .bg-grad, moved by useHueDrift.
 const WAVE_OPACITY = 0.95;
 const PARTICLES_ON = true;
 
@@ -1261,10 +1433,22 @@ const BOOT_TIMINGS = {
   menuIn:   5000,  // title animation finished, reveal page
 };
 
+// The splash plays once per browser session. A reload, or coming back to the
+// tab's history, goes straight to the menu.
+const BOOT_SEEN_KEY = "didrik:boot-seen";
+function bootSeen() {
+  try { return sessionStorage.getItem(BOOT_SEEN_KEY) === "1"; } catch { return false; }
+}
+
 function useBootPhase() {
-  const [phase, setPhase] = useState("black");
+  const [phase, setPhase] = useState(() => (bootSeen() ? "menu" : "black"));
   const timersRef = useRef([]);
   useEffect(() => {
+    if (phase !== "menu") return;
+    try { sessionStorage.setItem(BOOT_SEEN_KEY, "1"); } catch {}
+  }, [phase]);
+  useEffect(() => {
+    if (bootSeen()) return;
     timersRef.current = [
       setTimeout(() => setPhase("bg"),   BOOT_TIMINGS.bgReveal),
       setTimeout(() => setPhase("menu"), BOOT_TIMINGS.menuIn),
