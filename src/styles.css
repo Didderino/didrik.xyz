@@ -388,7 +388,7 @@ html, body, #root {
 }
 .hint span { opacity: 0.7; }
 
-/* One-shot pill at the bottom of touch viewports — shown 5.4s after boot
+/* One-shot pill at the bottom of touch viewports — shown 3.4s after boot
    (after the splash finishes), persists for ~4.5s, then dismisses itself.
    Persists dismissal in localStorage so returning visitors never see it. */
 .touch-hint {
@@ -1375,13 +1375,13 @@ html, body, #root {
   text-shadow: 0 0 18px rgba(255, 255, 255, 0.22);
   white-space: nowrap;
   color: rgba(255, 255, 255, 0.95);
-  animation: splashTitleSeq 3600ms ease 1400ms both;
+  animation: splashTitleSeq 2200ms ease 800ms both;
 }
 @keyframes splashTitleSeq {
-  0%   { opacity: 0; }   /*    0 –  800ms : fade in   */
-  22%  { opacity: 1; }
-  78%  { opacity: 1; }   /*  800 – 2800ms : hold 2s   */
-  100% { opacity: 0; }   /* 2800 – 3600ms : fade out  */
+  0%   { opacity: 0; }   /*    0 to  500ms : fade in    */
+  23%  { opacity: 1; }
+  77%  { opacity: 1; }   /*  500 to 1700ms : hold 1.2s  */
+  100% { opacity: 0; }   /* 1700 to 2200ms : fade out   */
 }
 .splash-title-name {
   font-size: 34px;

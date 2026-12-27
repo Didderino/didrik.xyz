@@ -1396,11 +1396,11 @@ function TouchHint() {
       if (!matchMedia('(hover: none) and (pointer: coarse)').matches) return undefined;
     } catch (_) { return undefined; }
     // Wait for the boot animation to finish before piling on UI.
-    showT = setTimeout(() => setVisible(true), 5400);
+    showT = setTimeout(() => setVisible(true), 3400);
     hideT = setTimeout(() => {
       setVisible(false);
       try { localStorage.setItem('th-seen', '1'); } catch (_) {}
-    }, 5400 + 4500);
+    }, 3400 + 4500);
     return () => { clearTimeout(showT); clearTimeout(hideT); };
   }, []);
   if (!visible) return null;
@@ -1430,7 +1430,7 @@ const SWIPE_MAX_DURATION = 700; // ms — anything slower than this is a drag, i
 // .splash-title so it runs once from mount and can't double-fire from React.
 const BOOT_TIMINGS = {
   bgReveal: 200,   // black overlay starts fading
-  menuIn:   5000,  // title animation finished, reveal page
+  menuIn:   3000,  // title animation finished, reveal page
 };
 
 // The splash plays once per browser session. A reload, or coming back to the
